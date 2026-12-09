@@ -1,0 +1,8 @@
+venv/
+__pycache__/
+*.pyc
+backend/uploads/
+backend/outputs/
+samples/
+node_modules/
+.env
