@@ -1,0 +1,14 @@
+services:
+{% for s in services %}
+  {{ s.name }}:
+    build: ./{{ s.name }}
+    ports:
+      - "{{ s.port }}:{{ s.port }}"
+{% if s.dependencies %}
+    environment:
+{% for d in s.dependencies %}
+      - {{ d.env }}=http://{{ d.service }}:{{ d.port }}
+{% endfor %}
+{% endif %}
+
+{% endfor %}

@@ -1,0 +1,48 @@
+# {{ service.name }} : guide de migration
+
+- **Port** : {{ service.port }}
+- **Cohésion** : {{ service.cohesion }}
+- **Tables** : {{ service.tables | join(", ") if service.tables else "aucune" }}
+
+## Classes du service
+{% for c in service.classes %}
+- `{{ c }}`
+{% endfor %}
+
+## Noyau partagé copié dans ce service
+{% for c in service.kernel %}
+- `{{ c }}`
+{% else %}
+- aucun
+{% endfor %}
+
+## Dépendances sortantes (à remplacer par des appels REST)
+{% for d in service.dependencies %}
+
+### vers `{{ d.service }}` ({{ d.calls | length }} référence(s))
+{% for c in d.calls %}
+- `{{ c }}`
+{% endfor %}
+
+URL configurée : `services.{{ d.service }}.url`. Actions possibles :
+1. Remplacer le type de l'autre service par un **DTO local** ;
+2. Pour une entité JPA, ne conserver que l'**identifiant** (plus de relation `@ManyToOne`) ;
+3. Appeler l'autre service avec `RestClient` (ou OpenFeign).
+{% else %}
+
+Aucune : ce service est **autonome** et peut être extrait en premier.
+{% endfor %}
+
+## Services qui appellent celui-ci
+{% for c in service.callers %}
+- `{{ c }}` : prévoir une API REST exposant les données utilisées
+{% else %}
+- aucun
+{% endfor %}
+
+{% if service.shared_tables %}
+## Tables partagées concernées
+{% for t in service.shared_tables %}
+- `{{ t.table }}` (entité `{{ t.entity }}`, propriétaire : `{{ t.owner_service }}`, utilisée aussi par : {{ t.also_used_by | join(", ") }}). Répliquer la donnée ou l'exposer par API ; ne pas partager la base.
+{% endfor %}
+{% endif %}

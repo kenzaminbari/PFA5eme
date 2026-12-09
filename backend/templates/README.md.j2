@@ -1,0 +1,95 @@
+# {{ project }} : microservices générés par MonoShift
+
+> Squelette généré automatiquement. Il structure la migration, mais **ne garantit pas une compilation immédiate** (voir « Limites »).
+
+## Métriques de la décomposition
+
+| Métrique | Valeur |
+|---|---|
+| Modularité | {{ metrics.modularity }} |
+| Couplage inter-services | {{ metrics.coupling }} |
+| Cohésion moyenne | {{ metrics.cohesion_avg }} |
+| Liens inter-services | {{ metrics.cross_service_edges }} |
+
+## Services
+
+| Service | Port | Classes | Tables | Cohésion |
+|---|---|---|---|---|
+{% for s in services %}
+| `{{ s.name }}` | {{ s.port }} | {{ s.classes | length }} | {{ s.tables | join(", ") or "-" }} | {{ s.cohesion }} |
+{% endfor %}
+
+## Dépendances entre services (futurs appels REST)
+{% for s in services %}
+{% for d in s.dependencies %}
+- `{{ s.name }}` → `{{ d.service }}` ({{ d.calls | length }})
+{% endfor %}
+{% endfor %}
+
+## Tables partagées à traiter
+{% for t in shared_tables %}
+- `{{ t.table }}` : propriétaire `{{ t.owner_service }}`, utilisée aussi par {{ t.also_used_by | join(", ") }}
+{% else %}
+- aucune
+{% endfor %}
+
+## Classes non copiées automatiquement
+À placer à la main (passerelle API, service technique ou copie dans chaque service) :
+{% for c in manual %}
+- `{{ c }}`
+{% endfor %}
+
+## Ordre de migration conseillé
+Extraire d'abord les services **sans dépendance sortante**, puis ceux qui ne dépendent que de services déjà extraits (pattern *Strangler Fig*).
+{% for s in order %}
+{{ loop.index }}. `{{ s }}`
+{% endfor %}
+
+## Lancer# {{ project }} : microservices générés par MonoShift
+
+> Squelette généré automatiquement. Il structure la migration, mais **ne garantit pas une compilation immédiate** (voir « Limites »).
+
+## Métriques de la décomposition
+
+| Métrique | Valeur |
+|---|---|
+| Modularité | {{ metrics.modularity }} |
+| Couplage inter-services | {{ metrics.coupling }} |
+| Cohésion moyenne | {{ metrics.cohesion_avg }} |
+| Liens inter-services | {{ metrics.cross_service_edges }} |
+
+## Services
+
+| Service | Port | Classes | Tables | Cohésion |
+|---|---|---|---|---|
+{% for s in services %}
+| `{{ s.name }}` | {{ s.port }} | {{ s.classes | length }} | {{ s.tables | join(", ") or "-" }} | {{ s.cohesion }} |
+{% endfor %}
+
+## Dépendances entre services (futurs appels REST)
+{% for s in services %}
+{% for d in s.dependencies %}
+- `{{ s.name }}` → `{{ d.service }}` ({{ d.calls | length }})
+{% endfor %}
+{% endfor %}
+
+## Tables partagées à traiter
+{% for t in shared_tables %}
+- `{{ t.table }}` : propriétaire `{{ t.owner_service }}`, utilisée aussi par {{ t.also_used_by | join(", ") }}
+{% else %}
+- aucune
+{% endfor %}
+
+## Classes non copiées automatiquement
+À placer à la main (passerelle API, service technique ou copie dans chaque service) :
+{% for c in manual %}
+- `{{ c }}`
+{% endfor %}
+
+## Ordre de migration conseillé
+Extraire d'abord les services **sans dépendance sortante**, puis ceux qui ne dépendent que de services déjà extraits (pattern *Strangler Fig*).
+{% for s in order %}
+{{ loop.index }}. `{{ s }}`
+{% endfor %}
+
+## Lancer

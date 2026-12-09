@@ -19,6 +19,8 @@ from fastapi.responses import FileResponse
 from app.analyzer import analyze_project
 from app.clustering import decompose
 
+from app.generator import generate_microservices
+
 BASE_DIR = Path(__file__).resolve().parent.parent  # dossier backend/
 UPLOAD_DIR = BASE_DIR / "uploads"
 OUTPUT_DIR = BASE_DIR / "outputs"
@@ -196,13 +198,9 @@ def redecompose(job_id: str, resolution: float = 1.0, min_size: int = 2):
     write_json(job_dir(job_id) / "decomposition.json", decomposition)
     return {"job_id": job_id, "stats": analysis["stats"], **decomposition}
 
-
 @app.get("/download/{job_id}")
 def download(job_id: str):
-    """PROVISOIRE : zip du rapport d'analyse. L'etape 4 y ajoutera les microservices generes."""
+    """Genere les microservices a partir de la decomposition courante et renvoie le zip."""
     d = job_dir(job_id)
-    archive = d / "monoshift-result.zip"
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name in ("analysis.json", "decomposition.json"):
-            zf.write(d / name, name)
-    return FileResponse(archive, media_type="application/zip", filename="monoshift-result.zip")
+    archive = generate_microservices(d)
+    return FileResponse(archive, media_type="application/zip", filename="monoshift-microservices.zip")

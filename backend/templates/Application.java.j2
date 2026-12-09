@@ -1,0 +1,13 @@
+package {{ service.base_package }};
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+/** Point d'entree genere par MonoShift pour {{ service.name }}. */
+@SpringBootApplication
+public class {{ service.app_class }} {
+
+    public static void main(String[] args) {
+        SpringApplication.run({{ service.app_class }}.class, args);
+    }
+}
