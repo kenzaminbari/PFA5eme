@@ -117,13 +117,20 @@ def types_from_regex(clean: str):
 
 
 def detect_role(t: dict) -> str:
-    for annotation in t["annotations"]:
+    annotations = t["annotations"]
+    if "SpringBootApplication" in annotations:
+        return "bootstrap"
+    if "MappedSuperclass" in annotations or "Embeddable" in annotations:
+        return "shared"  # classes de base heritees par les entites
+    if any(p.endswith("RuntimeHintsRegistrar") for p in t["parents"]):
+        return "configuration"
+    for annotation in annotations:
         if annotation in ROLE_BY_ANNOTATION:
             return ROLE_BY_ANNOTATION[annotation]
     if t["kind"] == "interface" and (
         t["name"].endswith("Repository") or any(p.endswith("Repository") for p in t["parents"])
     ):
-        return "repository"  # interface Spring Data (ex: JpaRepository)
+        return "repository"
     return "other"
 
 
