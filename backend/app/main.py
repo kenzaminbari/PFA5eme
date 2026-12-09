@@ -27,6 +27,8 @@ OUTPUT_DIR = BASE_DIR / "outputs"
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
 
+FRONTEND_DIR = BASE_DIR.parent / "frontend"
+
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024        # 50 Mo
 MAX_UNCOMPRESSED_BYTES = 300 * 1024 * 1024  # 300 Mo une fois decompresse
 MAX_FILES = 20000
@@ -129,9 +131,9 @@ def build_graph_payload(analysis: dict, decomposition: dict) -> dict:
 
 
 # ------------------------------------------------------------------- endpoints
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def root():
-    return {"message": "MonoShift fonctionne", "docs": "/docs"}
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 @app.post("/upload")

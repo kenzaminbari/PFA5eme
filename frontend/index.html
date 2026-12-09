@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MonoShift</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --text:#1f2937; --muted:#6b7280; --accent:#4f46e5; --border:#e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--accent); color:#fff; padding:16px 24px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; opacity:.85; font-size:14px; }
+  main { max-width:1200px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .card h2 { margin:0 0 12px; font-size:16px; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; align-items:end; }
+  label { display:flex; flex-direction:column; font-size:13px; color:var(--muted); gap:4px; }
+  input[type=number], input[type=file] { padding:6px; border:1px solid var(--border); border-radius:6px; }
+  button { background:var(--accent); color:#fff; border:0; padding:9px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
+  button.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #status { font-size:14px; margin-top:10px; min-height:20px; }
+  #status.error { color:#dc2626; }
+  .hidden { display:none; }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .metric { border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .metric b { display:block; font-size:22px; }
+  .metric span { font-size:12px; color:var(--muted); }
+  #cy { height:560px; border:1px solid var(--border); border-radius:8px; background:#fcfcfd; }
+  #info { font-size:13px; color:var(--muted); margin-top:8px; min-height:18px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:800px) { .two { grid-template-columns:1fr; } }
+  .service { border-left:6px solid; padding:8px 12px; margin-bottom:10px; background:#fafafa; border-radius:4px; font-size:13px; }
+  .service b { font-size:15px; }
+  ul { margin:6px 0; padding-left:20px; font-size:13px; }
+  .legend span { display:inline-block; margin-right:14px; font-size:12px; color:var(--muted); }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MonoShift</h1>
+  <p>Migration intelligente d'une application Java/Spring monolithique vers des microservices</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Envoyer le projet</h2>
+    <div class="row">
+      <label>Projet Java/Spring (.zip)
+        <input type="file" id="file" accept=".zip">
+      </label>
+      <label>Résolution (&gt; 1 : plus de services)
+        <input type="number" id="resolution" value="1" min="0.1" max="10" step="0.1">
+      </label>
+      <label>Taille minimale d'un service
+        <input type="number" id="minSize" value="2" min="1" max="20" step="1">
+      </label>
+      <button id="analyzeBtn">Analyser</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <div id="results" class="hidden" style="display:grid; gap:16px;">
+    <section class="card">
+      <h2>2. Métriques de la décomposition</h2>
+      <div class="metrics" id="metrics"></div>
+      <div class="row" style="margin-top:14px;">
+        <label>Nouvelle résolution
+          <input type="number" id="resolution2" value="1" min="0.1" max="10" step="0.1">
+        </label>
+        <button class="secondary" id="redoBtn">Recalculer</button>
+        <button id="downloadBtn">Télécharger les microservices (.zip)</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Graphe de dépendances</h2>
+      <div class="legend" id="legend"></div>
+      <div id="cy"></div>
+      <div id="info">Cliquez sur une classe pour voir ses détails. Lien rouge pointillé = futur appel REST entre services.</div>
+    </section>
+
+    <div class="two">
+      <section class="card"><h2>Services proposés</h2><div id="services"></div></section>
+      <section class="card">
+        <h2>Dépendances entre services</h2><div id="deps"></div>
+        <h2 style="margin-top:16px;">Tables partagées</h2><div id="tables"></div>
+        <h2 style="margin-top:16px;">Noyau partagé et classes non rattachées</h2><div id="others"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+const COLORS = ["#4f46e5","#059669","#d97706","#0891b2","#9333ea","#db2777","#65a30d","#475569","#b45309","#0f766e"];
+const GREY = "#9ca3af";
+let jobId = null, cy = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = fqn => fqn.split(".").pop();
+
+function setStatus(msg, isError = false) {
+  $("status").textContent = msg;
+  $("status").className = isError ? "error" : "";
+}
+
+async function api(path, options) {
+  const r = await fetch(path, options);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+// ------------------------------------------------------------ actions
+$("analyzeBtn").addEventListener("click", async () => {
+  const file = $("file").files[0];
+  if (!file) return setStatus("Choisissez d'abord un fichier .zip", true);
+
+  const form = new FormData();
+  form.append("file", file);
+  form.append("resolution", $("resolution").value);
+  form.append("min_size", $("minSize").value);
+
+  $("analyzeBtn").disabled = true;
+  setStatus("Analyse en cours...");
+  try {
+    const data = await api("/upload", { method: "POST", body: form });
+    jobId = data.job_id;
+    $("resolution2").value = $("resolution").value;
+    await show(data);
+    setStatus(`Analyse terminée : ${data.stats.classes} classes, ${data.services.length} services proposés.`);
+  } catch (e) {
+    setStatus("Erreur : " + e.message, true);
+  } finally {
+    $("analyzeBtn").disabled = false;
+  }
+});
+
+$("redoBtn").addEventListener("click", async () => {
+  if (!jobId) return;
+  const q = new URLSearchParams({ resolution: $("resolution2").value, min_size: $("minSize").value });
+  $("redoBtn").disabled = true;
+  try {
+    const data = await api(`/decompose/${jobId}?${q}`, { method: "POST" });
+    await show(data);
+    setStatus(`Nouvelle décomposition : ${data.services.length} services.`);
+  } catch (e) {
+    setStatus("Erreur : " + e.message, true);
+  } finally {
+    $("redoBtn").disabled = false;
+  }
+});
+
+$("downloadBtn").addEventListener("click", () => {
+  if (jobId) window.location = `/download/${jobId}`;
+});
+
+// ------------------------------------------------------------ affichage
+async function show(data) {
+  $("results").classList.remove("hidden");
+  renderMetrics(data);
+  renderServices(data);
+  renderDeps(data);
+  renderOthers(data);
+  renderGraph(await api(`/graph/${jobId}`), data);
+}
+
+function renderMetrics(d) {
+  const m = d.metrics;
+  const items = [
+    [d.services.length, "Services"],
+    [m.modularity, "Modularité (plus haut = mieux)"],
+    [m.coupling, "Couplage (plus bas = mieux)"],
+    [m.cohesion_avg, "Cohésion moyenne"],
+    [m.cross_service_edges, "Liens inter-services"],
+    [d.shared_tables.length, "Tables partagées"],
+  ];
+  $("metrics").innerHTML = items.map(([v, l]) => `<div class="metric"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+}
+
+function renderServices(d) {
+  $("services").innerHTML = d.services.map(s => `
+    <div class="service" style="border-color:${COLORS[s.id % COLORS.length]}">
+      <b>${esc(s.name)}</b> &middot; ${s.size} classes &middot; cohésion ${s.cohesion}<br>
+      Tables : ${esc(s.tables.join(", ") || "-")}
+      <ul>${s.classes.map(c => `<li>${esc(short(c))}</li>`).join("")}</ul>
+    </div>`).join("");
+}
+
+function renderDeps(d) {
+  $("deps").innerHTML = d.service_dependencies.length
+    ? "<ul>" + d.service_dependencies.map(x =>
+        `<li><b>${esc(x.from)}</b> → <b>${esc(x.to)}</b> (${x.count}) : ${esc(x.calls.join(", "))}</li>`).join("") + "</ul>"
+    : "<p>Aucune dépendance entre services.</p>";
+  $("tables").innerHTML = d.shared_tables.length
+    ? "<ul>" + d.shared_tables.map(t =>
+        `<li><b>${esc(t.table)}</b> (${esc(t.entity)}) : propriétaire ${esc(t.owner_service)}, utilisée aussi par ${esc(t.also_used_by.join(", "))}</li>`).join("") + "</ul>"
+    : "<p>Aucune table partagée.</p>";
+}
+
+function renderOthers(d) {
+  $("others").innerHTML =
+    `<p><b>Noyau partagé</b> (copié dans les services qui en ont besoin) :</p><ul>${d.shared_kernel.map(c => `<li>${esc(short(c))}</li>`).join("") || "<li>aucun</li>"}</ul>` +
+    `<p><b>Non rattachées</b> (aucun lien, ex. futur API Gateway) :</p><ul>${d.unassigned.map(c => `<li>${esc(short(c))}</li>`).join("") || "<li>aucune</li>"}</ul>`;
+}
+
+function renderGraph(g, d) {
+  const colorOf = sid => sid === null ? GREY : COLORS[sid % COLORS.length];
+  const elements = [];
+
+  d.services.forEach(s => elements.push({ data: { id: "svc-" + s.id, label: s.name, color: colorOf(s.id) } }));
+  if (g.nodes.some(n => n.group === "kernel")) elements.push({ data: { id: "grp-kernel", label: "Noyau partagé", color: GREY } });
+  if (g.nodes.some(n => n.group === "unassigned")) elements.push({ data: { id: "grp-unassigned", label: "Non rattachées", color: GREY } });
+
+  const parentOf = {};
+  g.nodes.forEach(n => {
+    const parent = n.group === "service" ? "svc-" + n.service_id : n.group === "kernel" ? "grp-kernel" : "grp-unassigned";
+    parentOf[n.id] = parent;
+    elements.push({ data: { id: n.id, label: n.label, parent, color: colorOf(n.service_id), role: n.role, fqn: n.id } });
+  });
+
+  g.edges.forEach((e, i) => elements.push({
+    data: { id: "e" + i, source: e.source, target: e.target, cross: parentOf[e.source] !== parentOf[e.target] ? 1 : 0, w: e.weight },
+  }));
+
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container: $("cy"),
+    elements,
+    layout: { name: "cose", animate: false, padding: 30, nodeRepulsion: 9000, idealEdgeLength: 80, nestingFactor: 1.2 },
+    style: [
+      { selector: "node", style: { label: "data(label)", "font-size": 10, "background-color": "data(color)", color: "#111", "text-valign": "bottom", "text-margin-y": 3, width: 22, height: 22 } },
+      { selector: ":parent", style: { "background-opacity": 0.08, "background-color": "data(color)", "border-width": 2, "border-color": "data(color)", "text-valign": "top", "font-size": 13, "font-weight": "bold", padding: 16, shape: "round-rectangle" } },
+      { selector: "edge", style: { width: 1.5, "line-color": "#94a3b8", "target-arrow-color": "#94a3b8", "target-arrow-shape": "triangle", "curve-style": "bezier", opacity: 0.8 } },
+      { selector: "edge[cross = 1]", style: { "line-color": "#dc2626", "target-arrow-color": "#dc2626", "line-style": "dashed", width: 2.5 } },
+      { selector: "node:selected", style: { "border-width": 3, "border-color": "#111" } },
+    ],
+  });
+
+  cy.on("tap", "node", evt => {
+    const n = evt.target;
+    if (n.isParent()) return;
+    $("info").textContent = `${n.data("fqn")} [${n.data("role")}] : ${n.outgoers("node").length} dépendance(s) sortante(s), ${n.incomers("node").length} entrante(s)`;
+  });
+
+  $("legend").innerHTML = d.services.map(s => `<span><i style="background:${colorOf(s.id)}"></i>${esc(s.name)}</span>`).join("")
+    + `<span><i style="background:${GREY}"></i>noyau / non rattachées</span>`;
+}
+</script>
+</body>
+</html>
